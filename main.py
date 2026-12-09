@@ -1,4 +1,3 @@
-from datetime import datetime_CAPI
 import math
 import random
 
@@ -65,6 +64,8 @@ class Blob:
         self.vsy = 0.0
         self.landed_speed = 0.0
         self.vx = 0.0
+        self.lean = 0.0
+        self.vlean = 0.0
 
     def handle_jump(self, holding, dt):
         if self.on_ground and holding:
@@ -111,12 +112,22 @@ class Blob:
         self.vsy += (SPRING_K * (target_y - self.sy) - SPRING_D * self.vsy) * dt
         self.sy += self.vsy * dt
 
+    def update_lean(self, dt):
+        target = -self.vx * 0.009
+        self.vlean += (250.0 * (target - self.lean) - 14.0 * self.vlean) * dt
+        self.lean += self.vlean * dt
+
     def draw(self, surf):
         w = int(self.radius * 2 * self.sx)
         h = int(self.radius * 2 * self.sy)
-        rect = pygame.Rect(0, 0, w, h)
-        rect.midbottom = (self.x, self.y)
-        pygame.draw.ellipse(surf, (120, 230, 140), rect)
+        pts = []
+        for i in range(24):
+            a = 2 * math.pi * i / 24
+            px = math.cos(a) * w / 2
+            py = math.sin(a) * h / 2
+            height_frac = (h / 2 - py) / h
+            pts.append((self.x + px + self.lean * height_frac, self.y - h / 2 + py))
+        pygame.draw.polygon(surf, (120, 230, 140), pts)
 
     def draw_charge_bar(self, surf):
         if self.charge <= 0:
@@ -160,6 +171,7 @@ def main():
         blob.handle_move(direction, dt)
         blob.update(dt)
         blob.update_squash(dt)
+        blob.update_lean(dt)
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
