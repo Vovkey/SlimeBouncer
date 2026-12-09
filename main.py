@@ -8,7 +8,7 @@ MAX_JUMP = 1100.0
 MAX_CHARGE = 0.6
 
 SPRING_K = 400.0
-SPRING_D = 22.0
+SPRING_D = 12.0
 
 class Blob:
     def __init__(self, x, y):
