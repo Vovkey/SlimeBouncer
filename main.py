@@ -122,6 +122,8 @@ def main():
     pygame.display.set_caption("Slime Bouncer")
     clock = pygame.time.Clock()
 
+    scene = pygame.Surface((W, H))
+    shake = 0.0
     particles = []
     blob = Blob(W // 2, 100)
 
@@ -148,15 +150,22 @@ def main():
             blob.vsy = 0.0
             blob.vsx = 0.0
             spawn_splat(particles, blob.x, FLOOR_Y, power)
+            shake = max(shake, 14.0 * power)
         for p in particles:
             p.update(dt)
+        shake = max(shake - 50.0 * dt, 0.0)
         particles = [p for p in particles if p.life > 0]
-        screen.fill((24, 20, 40))
-        pygame.draw.rect(screen, (60, 50, 90), (0, FLOOR_Y, W, H - FLOOR_Y))
+        scene.fill((24, 20, 40))
+        pygame.draw.rect(scene, (60, 50, 90), (0, FLOOR_Y, W, H - FLOOR_Y))
         for p in particles:
-            p.draw(screen)
-        blob.draw(screen)
-        blob.draw_charge_bar(screen)
+            p.draw(scene)
+        blob.draw(scene)
+        blob.draw_charge_bar(scene)
+
+        ox = 0
+        oy = int(random.uniform(-shake, shake))
+        screen.fill((24, 20, 40))
+        screen.blit(scene, (ox, oy))
 
         pygame.display.flip()
 
