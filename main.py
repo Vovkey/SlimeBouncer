@@ -1,3 +1,7 @@
+from gettext import dgettext
+import math
+import random
+
 import pygame
 
 W, H = 960, 540
@@ -9,6 +13,39 @@ MAX_CHARGE = 0.6
 
 SPRING_K = 400.0
 SPRING_D = 12.0
+
+class Particle:
+    def __init__(self, x, y, vx, vy, life, size, color):
+        self.x, self.y = x, y
+        self.vx, self.vy = vx, vy
+        self.life = life
+        self.max_life = life
+        self.size = size
+        self.color = color
+
+    def update(self, dt):
+        self.vy += 900.0 * dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.life -= dt
+
+    def draw(self, surf):
+        t = max(self.life / self.max_life, 0.0)
+        r = max(int(self.size * t), 1)
+        pygame.draw.circle(surf, self.color, (int(self.x), int(self.y)), r)
+
+def spawn_splat(particles, x, y, power):
+    count = int(8 + 20 * power)
+    for _ in range(count):
+        angle = random.uniform(math.pi, 2 * math.pi)
+        speed = random.uniform(150, 450) * (0.5 + power)
+        shade = random.randint(-30, 30)
+        color = (120 + shade, 230, 140 + shade)
+        particles.append(Particle(
+            x, y,
+            math.cos(angle) * speed, math.sin(angle) * speed,
+            random.uniform(0.3, 0.7), random.uniform(3, 7), color,
+        ))
 
 class Blob:
     def __init__(self, x, y):
@@ -22,6 +59,7 @@ class Blob:
         self.sy = 1.0
         self.vsx = 0.0
         self.vsy = 0.0
+        self.landed_speed = 0.0
 
     def handle_jump(self, holding, dt):
         if self.on_ground and holding:
@@ -33,9 +71,13 @@ class Blob:
             self.charge = 0.0
 
     def update(self, dt):
+        was_grounded = self.on_ground
+        self.landed_speed = 0.0
         self.vy += GRAVITY * dt
         self.y += self.vy * dt
         if self.y >= FLOOR_Y:
+            if not was_grounded:
+                self.landed_speed = self.vy
             self.y = FLOOR_Y
             self.vy = 0.0
             self.on_ground = True
@@ -80,6 +122,7 @@ def main():
     pygame.display.set_caption("Slime Bouncer")
     clock = pygame.time.Clock()
 
+    particles = []
     blob = Blob(W // 2, 100)
 
     running = True
@@ -98,8 +141,20 @@ def main():
         blob.handle_jump(holding, dt)
         blob.update(dt)
         blob.update_squash(dt)
+        if blob.landed_speed > 0:
+            power = min(blob.landed_speed / 1500.0, 1.0)
+            blob.sy = 1.0 - 0.4 * power
+            blob.sx = 1.0 / blob.sy
+            blob.vsy = 0.0
+            blob.vsx = 0.0
+            spawn_splat(particles, blob.x, FLOOR_Y, power)
+        for p in particles:
+            p.update(dt)
+        particles = [p for p in particles if p.life > 0]
         screen.fill((24, 20, 40))
         pygame.draw.rect(screen, (60, 50, 90), (0, FLOOR_Y, W, H - FLOOR_Y))
+        for p in particles:
+            p.draw(screen)
         blob.draw(screen)
         blob.draw_charge_bar(screen)
 
