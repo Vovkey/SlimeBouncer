@@ -1,4 +1,4 @@
-from gettext import dgettext
+from datetime import datetime_CAPI
 import math
 import random
 
@@ -13,6 +13,10 @@ MAX_CHARGE = 0.6
 
 SPRING_K = 400.0
 SPRING_D = 12.0
+
+MOVE_SPEED = 320.0
+GROUND_ACCEL = 14.0
+AIR_ACCEL = 5.0
 
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color):
@@ -60,6 +64,7 @@ class Blob:
         self.vsx = 0.0
         self.vsy = 0.0
         self.landed_speed = 0.0
+        self.vx = 0.0
 
     def handle_jump(self, holding, dt):
         if self.on_ground and holding:
@@ -70,11 +75,20 @@ class Blob:
                 self.vy = -(MIN_JUMP + (MAX_JUMP - MIN_JUMP) * t)
             self.charge = 0.0
 
+    def handle_move(self, direction, dt):
+        if self.on_ground and self.charge > 0:
+            direction = 0
+        target = direction * MOVE_SPEED
+        rate = GROUND_ACCEL if self.on_ground else AIR_ACCEL
+        self.vx += (target - self.vx) * min(rate * dt, 1.0)
+
     def update(self, dt):
         was_grounded = self.on_ground
         self.landed_speed = 0.0
         self.vy += GRAVITY * dt
         self.y += self.vy * dt
+        self.x += self.vx * dt
+        self.x = max(self.radius, min(W - self.radius, self.x))
         if self.y >= FLOOR_Y:
             if not was_grounded:
                 self.landed_speed = self.vy
@@ -141,6 +155,9 @@ def main():
 
         holding = pygame.key.get_pressed()[pygame.K_SPACE]
         blob.handle_jump(holding, dt)
+        keys = pygame.key.get_pressed()
+        direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
+        blob.handle_move(direction, dt)
         blob.update(dt)
         blob.update_squash(dt)
         if blob.landed_speed > 0:
