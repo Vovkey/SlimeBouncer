@@ -53,6 +53,25 @@ def build_sounds():
         "charge": [make_sound(200, 700, MAX_CHARGE, 0.2, decay=0)],
     }
 
+def make_background():
+    bg = pygame.Surface((W, H))
+    top, bottom = (24, 20, 40), (60, 40, 90)
+    for y in range(H):
+        t = y / H
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        pygame.draw.line(bg, color, (0, y), (W, y))
+    return bg
+
+def make_hills(color, base_y, amp, freq, phase):
+    surf = pygame.Surface((W + 120, H), pygame.SRCALPHA)
+    pts = [(0, H)]
+    for x in range(0, W + 121, 8):
+        y = base_y + amp * math.sin(x * freq + phase) + amp * 0.5 * math.sin(x * freq * 2.3 + phase * 2)
+        pts.append((x,y))
+    pts.append((W + 120, H))
+    pygame.draw.polygon(surf, color, pts)
+    return surf
+
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0):
         self.x, self.y = x, y
@@ -210,6 +229,15 @@ def main():
     clock = pygame.time.Clock()
     sounds = build_sounds()
 
+    bg = make_background()
+    far_hills = make_hills((48, 36, 84), 360, 30, 0.006, 0.0)
+    near_hills = make_hills((36, 28, 66), 420, 24, 0.009, 2.0)
+    stars = [
+        (random.uniform(0, W), random.uniform(0,300),
+            random.choice((1, 2, 2, 3)), random.uniform(0, 6.28))
+        for _ in range(70)
+    ]
+
     scene = pygame.Surface((W, H))
     shake = 0.0
     trail_timer = 0.0
@@ -270,7 +298,7 @@ def main():
         speed = math.hypot(blob.vx, blob.vy)
         trail_timer -= dt
         if speed > 120 and trail_timer <= 0:
-            traol_timer = 0.025
+            trail_timer = 0.025
             shade = random.randint(-20, 20)
             particles.append(Particle(
                 blob.x + random.uniform(-6, 6),
@@ -285,7 +313,16 @@ def main():
             p.update(dt)
         shake = max(shake - 50.0 * dt, 0.0)
         particles = [p for p in particles if p.life > 0]
-        scene.fill((24, 20, 40))
+        scene.blit(bg, (0, 0))
+        shift = blob.x - W / 2
+        for star in stars:
+            bright = 0.5 + 0.5 * math.sin(time_s * 2 + star[3])
+            v = int(120 + 120 * bright)
+            pygame.draw.rect(scene, (v, v, min(v + 30, 255)),
+                (star[0] - shift * 0.02, star[1], star[2], star[2]))
+
+        scene.blit(far_hills, (-60 - shift * 0.04, 0))
+        scene.blit(near_hills, (-60 - shift * 0.1, 0))
         for p in PLATFORMS:
             pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
         for p in particles:
@@ -303,7 +340,7 @@ def main():
 
         ox = 0
         oy = int(random.uniform(-shake, shake))
-        screen.fill((24, 20, 40))
+
         screen.blit(scene, (ox, oy))
 
         pygame.display.flip()
