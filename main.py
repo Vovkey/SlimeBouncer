@@ -30,7 +30,7 @@ PLATFORMS = [
 GOAL = pygame.Rect(0, 0, 36, 36)
 GOAL.midbottom = (790, 210)
 
-def make_sound(f0, f1, duration, volume=0.4, noise=0.0):
+def make_sound(f0, f1, duration, volume=0.4, noise=0.0, decay=5.0):
     n = int(SAMPLE_RATE * duration)
     t = np.linspace(0, duration, n, endpoint=False)
     freq = np.linspace(f0, f1, n)
@@ -38,7 +38,10 @@ def make_sound(f0, f1, duration, volume=0.4, noise=0.0):
     wave = np.sin(phase)
     if noise > 0:
         wave = wave * (1 - noise) + np.random.uniform(-1, 1, n) * noise
-    envelope = np.exp(-5.0 * t / duration)
+    if decay > 0:
+        envelope = np.exp(-decay * t / duration)
+    else:
+        envelope = np.minimum(t / 0.02, 1.0)
     data = (wave * envelope * volume * 32767).astype(np.int16)
     return pygame.mixer.Sound(buffer=data.tobytes())
 
@@ -47,6 +50,7 @@ def build_sounds():
         "jump": [make_sound(280 * r, 520 * r, 0.18, 0.35) for r in (0.9, 0.95, 1.0, 1.05, 1.1)],
         "land": [make_sound(180 * r, 50, 0.22, 0.6, noise=0.25) for r in (0.9, 1.0, 1.1)],
         "goal": [make_sound(520, 1040, 0.5, 0.4)],
+        "charge": [make_sound(200, 700, MAX_CHARGE, 0.2, decay=0)],
     }
 
 class Particle:
@@ -110,10 +114,14 @@ class Blob:
         self.vx = 0.0
         self.lean = 0.0
         self.vlean = 0.0
+        self.charge_started = False
 
     def handle_jump(self, holding, dt):
+        self.charge_started = False
         self.jumped = False
         if self.on_ground and holding:
+            if self.charge == 0:
+                self.charge_started = True
             self.charge = min(self.charge + dt, MAX_CHARGE)
         elif self.charge > 0:
             if self.on_ground:
@@ -229,6 +237,10 @@ def main():
         blob.handle_jump(holding, dt)
         if blob.jumped:
             random.choice(sounds["jump"]).play()
+        if blob.charge_started:
+            sounds["charge"][0].play()
+        if blob.charge == 0:
+            sounds["charge"][0].stop()
         keys = pygame.key.get_pressed()
         direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
         blob.handle_move(direction, dt)
