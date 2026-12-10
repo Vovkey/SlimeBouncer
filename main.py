@@ -17,6 +17,13 @@ MOVE_SPEED = 320.0
 GROUND_ACCEL = 14.0
 AIR_ACCEL = 5.0
 
+PLATFORMS = [
+    pygame.Rect(0, FLOOR_Y, W, H - FLOOR_Y),
+    pygame.Rect(140, 370, 180, 16),
+    pygame.Rect(420, 290, 180, 16),
+    pygame.Rect(700, 210, 180, 16),
+]
+
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color):
         self.x, self.y = x, y
@@ -83,21 +90,26 @@ class Blob:
         rate = GROUND_ACCEL if self.on_ground else AIR_ACCEL
         self.vx += (target - self.vx) * min(rate * dt, 1.0)
 
-    def update(self, dt):
+    def update(self, dt, platforms):
         was_grounded = self.on_ground
         self.landed_speed = 0.0
+        prev_y = self.y
         self.vy += GRAVITY * dt
         self.y += self.vy * dt
         self.x += self.vx * dt
         self.x = max(self.radius, min(W - self.radius, self.x))
-        if self.y >= FLOOR_Y:
-            if not was_grounded:
-                self.landed_speed = self.vy
-            self.y = FLOOR_Y
-            self.vy = 0.0
-            self.on_ground = True
-        else:
-            self.on_ground = False
+
+        self.on_ground = False
+        if self.vy >= 0:
+            for p in platforms:
+                over = p.left - self.radius * 0.5 < self.x < p.right + self.radius * 0.5
+                if over and prev_y <= p.top <= self.y:
+                    if not was_grounded:
+                        self.landed_speed = self.vy
+                    self.y = p.top
+                    self.vy = 0.0
+                    self.on_ground = True
+                    break
 
     def update_squash(self, dt):
         if self.on_ground:
@@ -169,7 +181,7 @@ def main():
         keys = pygame.key.get_pressed()
         direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
         blob.handle_move(direction, dt)
-        blob.update(dt)
+        blob.update(dt, PLATFORMS)
         blob.update_squash(dt)
         blob.update_lean(dt)
         if blob.landed_speed > 0:
@@ -178,14 +190,15 @@ def main():
             blob.sx = 1.0 / blob.sy
             blob.vsy = 0.0
             blob.vsx = 0.0
-            spawn_splat(particles, blob.x, FLOOR_Y, power)
+            spawn_splat(particles, blob.x, blob.y, power)
             shake = max(shake, 14.0 * power)
         for p in particles:
             p.update(dt)
         shake = max(shake - 50.0 * dt, 0.0)
         particles = [p for p in particles if p.life > 0]
         scene.fill((24, 20, 40))
-        pygame.draw.rect(scene, (60, 50, 90), (0, FLOOR_Y, W, H - FLOOR_Y))
+        for p in PLATFORMS:
+            pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
         for p in particles:
             p.draw(scene)
         blob.draw(scene)
