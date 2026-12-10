@@ -1,6 +1,7 @@
 import math
 import random
 
+import numpy as np
 import pygame
 
 W, H = 960, 540
@@ -17,6 +18,8 @@ MOVE_SPEED = 320.0
 GROUND_ACCEL = 14.0
 AIR_ACCEL = 5.0
 
+SAMPLE_RATE = 44100
+
 PLATFORMS = [
     pygame.Rect(0, FLOOR_Y, W, H - FLOOR_Y),
     pygame.Rect(140, 370, 180, 16),
@@ -26,6 +29,25 @@ PLATFORMS = [
 
 GOAL = pygame.Rect(0, 0, 36, 36)
 GOAL.midbottom = (790, 210)
+
+def make_sound(f0, f1, duration, volume=0.4, noise=0.0):
+    n = int(SAMPLE_RATE * duration)
+    t = np.linspace(0, duration, n, endpoint=False)
+    freq = np.linspace(f0, f1, n)
+    phase = 2 * np.pi * np.cumsum(freq) / SAMPLE_RATE
+    wave = np.sin(phase)
+    if noise > 0:
+        wave = wave * (1 - noise) + np.random.uniform(-1, 1, n) * noise
+    envelope = np.exp(-5.0 * t / duration)
+    data = (wave * envelope * volume * 32767).astype(np.int16)
+    return pygame.mixer.Sound(buffer=data.tobytes())
+
+def build_sounds():
+    return {
+        "jump": [make_sound(280 * r, 520 * r, 0.18, 0.35) for r in (0.9, 0.95, 1.0, 1.05, 1.1)],
+        "land": [make_sound(180 * r, 50, 0.22, 0.6, noise=0.25) for r in (0.9, 1.0, 1.1)],
+        "goal": [make_sound(520, 1040, 0.5, 0.4)],
+    }
 
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color):
@@ -90,12 +112,14 @@ class Blob:
         self.vlean = 0.0
 
     def handle_jump(self, holding, dt):
+        self.jumped = False
         if self.on_ground and holding:
             self.charge = min(self.charge + dt, MAX_CHARGE)
         elif self.charge > 0:
             if self.on_ground:
                 t = self.charge / MAX_CHARGE
                 self.vy = -(MIN_JUMP + (MAX_JUMP - MIN_JUMP) * t)
+                self.jumped = True
             self.charge = 0.0
 
     def handle_move(self, direction, dt):
@@ -113,6 +137,7 @@ class Blob:
         self.y += self.vy * dt
         self.x += self.vx * dt
         self.x = max(self.radius, min(W - self.radius, self.x))
+        self.jumped = False
 
         self.on_ground = False
         if self.vy >= 0:
@@ -169,10 +194,12 @@ class Blob:
 
 
 def main():
+    pygame.mixer.pre_init(44100, -16, 1, 512)
     pygame.init()
     screen = pygame.display.set_mode((W, H))
     pygame.display.set_caption("Slime Bouncer")
     clock = pygame.time.Clock()
+    sounds = build_sounds()
 
     scene = pygame.Surface((W, H))
     shake = 0.0
@@ -200,6 +227,8 @@ def main():
 
         holding = pygame.key.get_pressed()[pygame.K_SPACE]
         blob.handle_jump(holding, dt)
+        if blob.jumped:
+            random.choice(sounds["jump"]).play()
         keys = pygame.key.get_pressed()
         direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
         blob.handle_move(direction, dt)
@@ -211,6 +240,7 @@ def main():
         if not goal_hit and blob_rect.colliderect(GOAL):
             goal_hit = True
             spawn_confetti(particles, GOAL.centerx, GOAL.centery)
+            sounds["goal"][0].play()
             shake = 18.0
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
@@ -219,6 +249,9 @@ def main():
             blob.vsy = 0.0
             blob.vsx = 0.0
             spawn_splat(particles, blob.x, blob.y, power)
+            snd = random.choice(sounds["land"])
+            snd.set_volume(0.3 + 0.7 * power)
+            snd.play()
             shake = max(shake, 14.0 * power)
         for p in particles:
             p.update(dt)
