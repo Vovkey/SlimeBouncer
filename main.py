@@ -24,6 +24,9 @@ PLATFORMS = [
     pygame.Rect(700, 210, 180, 16),
 ]
 
+GOAL = pygame.Rect(0, 0, 36, 36)
+GOAL.midbottom = (790, 210)
+
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color):
         self.x, self.y = x, y
@@ -55,6 +58,18 @@ def spawn_splat(particles, x, y, power):
             x, y,
             math.cos(angle) * speed, math.sin(angle) * speed,
             random.uniform(0.3, 0.7), random.uniform(3, 7), color,
+        ))
+
+def spawn_confetti(particles, x, y):
+    colors = [(255, 220, 80), (255, 120, 160), (120, 230, 140), (120, 180, 255)]
+    for _ in range(70):
+        angle = random.uniform(0, 2 * math.pi)
+        speed = random.uniform(150, 650)
+        particles.append(Particle(
+            x, y,
+            math.cos(angle) * speed, math.sin(angle) * speed - 200,
+            random.uniform(0.6, 1.4), random.uniform(4, 8),
+            random.choice(colors),
         ))
 
 class Blob:
@@ -163,10 +178,13 @@ def main():
     shake = 0.0
     particles = []
     blob = Blob(W // 2, 100)
+    goal_hit = False
+    time_s = 0.0
 
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
+        time_s += dt
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -174,6 +192,10 @@ def main():
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 running = False
+
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+                goal_hit = False
+                blob = Blob(W // 2, 100)
 
 
         holding = pygame.key.get_pressed()[pygame.K_SPACE]
@@ -184,6 +206,12 @@ def main():
         blob.update(dt, PLATFORMS)
         blob.update_squash(dt)
         blob.update_lean(dt)
+        blob_rect = pygame.Rect(0, 0, 40, 50)
+        blob_rect.midbottom = (blob.x, blob.y)
+        if not goal_hit and blob_rect.colliderect(GOAL):
+            goal_hit = True
+            spawn_confetti(particles, GOAL.centerx, GOAL.centery)
+            shake = 18.0
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
@@ -201,6 +229,14 @@ def main():
             pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
         for p in particles:
             p.draw(scene)
+
+        if not goal_hit:
+            pulse = 1.0 + 0.12 * math.sin(time_s * 6)
+            cx = GOAL.centerx
+            cy = GOAL.centery + 4 * math.sin(time_s * 3)
+            r = 16 * pulse
+            diamond = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
+            pygame.draw.polygon(scene, (255, 220, 80), diamond)
         blob.draw(scene)
         blob.draw_charge_bar(scene)
 
