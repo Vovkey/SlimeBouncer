@@ -246,10 +246,22 @@ def main():
     goal_hit = False
     time_s = 0.0
 
+    font_big = pygame.font.Font(None, 96)
+    font_small = pygame.font.Font(None, 32)
+    win_text = font_big.render("Nice!", True, (255, 220, 80))
+    run_time = 0.0
+    win_t = 0.0
+    best_time = None
+
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
         time_s += dt
+
+        if goal_hit:
+            win_t += dt
+        else:
+            run_time += dt
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -261,6 +273,8 @@ def main():
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                 goal_hit = False
                 blob = Blob(W // 2, 100)
+                run_time = 0.0
+                win_t = 0.0
 
 
         holding = pygame.key.get_pressed()[pygame.K_SPACE]
@@ -284,6 +298,8 @@ def main():
             spawn_confetti(particles, GOAL.centerx, GOAL.centery)
             sounds["goal"][0].play()
             shake = 18.0
+            if best_time is None or run_time < best_time:
+                best_time = run_time
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
@@ -342,6 +358,23 @@ def main():
         oy = int(random.uniform(-shake, shake))
 
         screen.blit(scene, (ox, oy))
+
+        timer_img = font_small.render(f"{run_time:.f}s", True, (230, 225, 255))
+        screen.blit(timer_img, (20, 16))
+        if best_time is not None:
+            best_img = font_small.render(f"best {best_time:.2f}s", True, (255, 220, 80))
+            screen.blit(best_img, (20, 44))
+
+        if goal_hit:
+            t = min(win_t / 0.8, 1.0)
+            s = max(1 - math.exp(-6 * t) * math.cos(12 * t), 0.01)
+            tw = max(int(win_text.get_width() * s), 1)
+            th = max(int(win_text.get_height() * s), 1)
+            img = pygame.transform.smoothscale(win_text, (tw, th))
+            screen.blit(img, img.get_rect(center=(W // 2, H // 2 - 40)))
+            if win_t > 0.8:
+                hint = font_small.render("press R to play again", True, (230, 225, 255))
+                screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 20)))
 
         pygame.display.flip()
 
