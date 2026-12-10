@@ -54,16 +54,17 @@ def build_sounds():
     }
 
 class Particle:
-    def __init__(self, x, y, vx, vy, life, size, color):
+    def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0):
         self.x, self.y = x, y
         self.vx, self.vy = vx, vy
         self.life = life
         self.max_life = life
         self.size = size
         self.color = color
+        self.gravity = gravity
 
     def update(self, dt):
-        self.vy += 900.0 * dt
+        self.vy += self.gravity * dt
         self.x += self.vx * dt
         self.y += self.vy * dt
         self.life -= dt
@@ -211,6 +212,7 @@ def main():
 
     scene = pygame.Surface((W, H))
     shake = 0.0
+    trail_timer = 0.0
     particles = []
     blob = Blob(W // 2, 100)
     goal_hit = False
@@ -265,6 +267,20 @@ def main():
             snd.set_volume(0.3 + 0.7 * power)
             snd.play()
             shake = max(shake, 14.0 * power)
+        speed = math.hypot(blob.vx, blob.vy)
+        trail_timer -= dt
+        if speed > 120 and trail_timer <= 0:
+            traol_timer = 0.025
+            shade = random.randint(-20, 20)
+            particles.append(Particle(
+                blob.x + random.uniform(-6, 6),
+                blob.y - random.uniform(4, 20),
+                -blob.vx * 0.1, random.uniform(-30, 10),
+                random.uniform(0.3, 0.6), random.uniform(4, 8),
+                (100 + shade, 210, 125 + shade),
+                gravity=250.0,
+            ))
+
         for p in particles:
             p.update(dt)
         shake = max(shake - 50.0 * dt, 0.0)
