@@ -329,6 +329,8 @@ def main():
     dim = pygame.Surface((W, H), pygame.SRCALPHA)
     dim.fill((0, 0, 0, 110))
 
+    cam_zoom = 1.0
+
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
@@ -424,6 +426,8 @@ def main():
             p.update(dt)
         shake = max(shake - 50.0 * dt, 0.0)
         particles = [p for p in particles if p.life > 0]
+        zoom_target = 1.0 + 0.04 * (blob.charge / MAX_CHARGE)
+        cam_zoom += (zoom_target - cam_zoom) * min(8.0 * dt, 1.0)
         scene.blit(bg, (0, 0))
         shift = blob.x - W / 2
         for star in stars:
@@ -452,7 +456,14 @@ def main():
         ox = 0
         oy = int(random.uniform(-shake, shake))
 
-        screen.blit(scene, (ox, oy))
+        if cam_zoom > 1.002:
+            zw, zh = int(W * cam_zoom), int(H * cam_zoom)
+            zoomed = pygame.transform.smoothscale(scene, (zw, zh))
+            fx = max(0.0, min(1.0, blob.x / W))
+            fy = max(0.0, min(1.0, (blob.y - 30) / H))
+            screen.blit(zoomed, (ox - int((zw - W) * fx), oy - int((zh - H) * fy)))
+        else:
+            screen.blit(scene, (ox, oy))
 
         timer_img = font_small.render(f"{run_time:.2f}s", True, (230, 225, 255))
         screen.blit(timer_img, (20, 16))
