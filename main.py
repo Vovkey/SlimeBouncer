@@ -18,6 +18,9 @@ MOVE_SPEED = 320.0
 GROUND_ACCEL = 14.0
 AIR_ACCEL = 5.0
 
+SLIME_COLOR = (64, 168, 96)
+OUTLINE_COLOR = (14, 44, 34)
+
 SAMPLE_RATE = 44100
 
 PLATFORMS = [
@@ -99,7 +102,7 @@ def spawn_splat(particles, x, y, power):
         angle = random.uniform(math.pi, 2 * math.pi)
         speed = random.uniform(150, 450) * (0.5 + power)
         shade = random.randint(-30, 30)
-        color = (120 + shade, 230, 140 + shade)
+        color = (64 + shade, 168, 96 + shade)
         particles.append(Particle(
             x, y,
             math.cos(angle) * speed, math.sin(angle) * speed,
@@ -135,6 +138,8 @@ class Blob:
         self.lean = 0.0
         self.vlean = 0.0
         self.charge_started = False
+        self.blink_timer = random.uniform(1.5, 3.5)
+        self.blink_t = 0.0
 
     def handle_jump(self, holding, dt):
         self.charge_started = False
@@ -197,6 +202,15 @@ class Blob:
         self.vlean += (250.0 * (target - self.lean) - 14.0 * self.vlean) * dt
         self.lean += self.vlean * dt
 
+    def update_blink(self, dt):
+        if self.blink_t > 0:
+            self.blink_t -= dt
+        else:
+            self.blink_timer -= dt
+            if self.blink_timer <= 0:
+                self.blink_t = 0.12
+                self.blink_timer = random.uniform(1.5, 4.0)
+
     def draw(self, surf):
         w = int(self.radius * 2 * self.sx)
         h = int(self.radius * 2 * self.sy)
@@ -207,7 +221,31 @@ class Blob:
             py = math.sin(a) * h / 2
             height_frac = (h / 2 - py) / h
             pts.append((self.x + px + self.lean * height_frac, self.y - h / 2 + py))
-        pygame.draw.polygon(surf, (120, 230, 140), pts)
+        pygame.draw.polygon(surf, SLIME_COLOR, pts)
+        pygame.draw.polygon(surf, OUTLINE_COLOR, pts, 3)
+        self.draw_eyes(surf, w, h)
+
+    def draw_eyes(self, surf, w, h):
+        frac = 0.62
+        cy = self.y - h * frac
+        cx = self.x + self.lean * frac
+        look_x = max(-1.0, min(1.0, self.vx / MOVE_SPEED))
+        look_y = max(-1.0, min(1.0, self.vy / 1000.0))
+        open_amt = 0.15 if self.blink_t > 0 else 1.0
+        ew = max(int(w * 0.2), 4)
+        eh = max(int(h * 0.26 * open_amt), 2)
+        for side in (-1, 1):
+            ex = cx + side * w * 0.2 + look_x * 3
+            ey = cy + look_y * 2
+            eye = pygame.Rect(0, 0, ew, eh)
+            eye.center = (ex, ey)
+            pygame.draw.ellipse(surf, (240, 245, 240), eye)
+            pygame.draw.ellipse(surf, OUTLINE_COLOR, eye, 2)
+            if open_amt > 0.5:
+                pr = max(int(ew * 0.23), 2)
+                px = int(ex + look_x * ew * 0.3)
+                py = int(ey + look_y * eh * 0.3)
+                pygame.draw.circle(surf, OUTLINE_COLOR, (px, py), pr)
 
     def draw_charge_bar(self, surf):
         if self.charge <= 0:
@@ -311,6 +349,7 @@ def main():
         blob.update(dt, PLATFORMS)
         blob.update_squash(dt)
         blob.update_lean(dt)
+        blob.update_blink(dt)
         blob_rect = pygame.Rect(0, 0, 40, 50)
         blob_rect.midbottom = (blob.x, blob.y)
         if not goal_hit and blob_rect.colliderect(GOAL):
@@ -343,7 +382,7 @@ def main():
                 blob.y - random.uniform(4, 20),
                 -blob.vx * 0.1, random.uniform(-30, 10),
                 random.uniform(0.3, 0.6), random.uniform(4, 8),
-                (100 + shade, 210, 125 + shade),
+                (56 + shade, 150, 84 + shade),
                 gravity=250.0,
             ))
 
