@@ -93,7 +93,7 @@ def save_best(value):
         pass
 
 class Particle:
-    def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0):
+    def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0, shape="circle"):
         self.x, self.y = x, y
         self.vx, self.vy = vx, vy
         self.life = life
@@ -101,17 +101,30 @@ class Particle:
         self.size = size
         self.color = color
         self.gravity = gravity
+        self.shape = shape
+        self.angle = random.uniform(0, 6.28)
+        self.spin = random.uniform(-12, 12)
 
     def update(self, dt):
         self.vy += self.gravity * dt
         self.x += self.vx * dt
         self.y += self.vy * dt
         self.life -= dt
+        self.angle += self.spin * dt
 
     def draw(self, surf):
         t = max(self.life / self.max_life, 0.0)
-        r = max(int(self.size * t), 1)
-        pygame.draw.circle(surf, self.color, (int(self.x), int(self.y)), r)
+        r = max(self.size * t, 1.0)
+        if self.shape == "square":
+            c, s = math.cos(self.angle), math.sin(self.angle)
+            pts = [
+                (self.x + (dx * c - dy * s) * r, self.y + (dx * s + dy * c) * r)
+                for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ]
+            pygame.draw.polygon(surf, self.color, pts)
+        else:
+            pygame.draw.circle(surf, self.color, (int(self.x), int(self.y)), int(r))
+
 
 def spawn_splat(particles, x, y, power):
     count = int(8 + 20 * power)
@@ -136,6 +149,7 @@ def spawn_confetti(particles, x, y):
             math.cos(angle) * speed, math.sin(angle) * speed - 200,
             random.uniform(0.6, 1.4), random.uniform(4, 8),
             random.choice(colors),
+            shape=random.choice(("circle", "square", "square")),
         ))
 
 def spawn_dust(particles, x, y, power):
