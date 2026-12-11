@@ -121,6 +121,20 @@ def spawn_confetti(particles, x, y):
             random.choice(colors),
         ))
 
+def spawn_dust(particles, x, y, power):
+    count = int(6 + 8 * power)
+    for _ in range(count):
+        side = random.choice((-1, 1))
+        speed = random.uniform(60, 200) * (0.6 + power)
+        shade = random.randint(-15, 15)
+        particles.append(Particle(
+            x + side * random.uniform(4, 16), y - 2,
+            side * speed, random.uniform(-60, -10),
+            random.uniform(0.25, 0.5), random.uniform(3, 6),
+            (150 + shade, 140 + shade, 185 + shade),
+            gravity=120.0,
+        ))
+
 class Blob:
     def __init__(self, x, y):
         self.x = x
@@ -337,6 +351,8 @@ def main():
         blob.handle_jump(holding, dt)
         if blob.jumped:
             random.choice(sounds["jump"]).play()
+            jump_power = (-blob.vy - MIN_JUMP) / (MAX_JUMP - MIN_JUMP)
+            spawn_dust(particles, blob.x, blob.y, jump_power)
         if blob.charge_started:
             sounds["charge"][0].play()
         if blob.charge == 0:
