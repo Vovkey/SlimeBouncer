@@ -1,5 +1,7 @@
+import json
 import math
 import random
+from pathlib import Path
 
 import numpy as np
 import pygame
@@ -17,6 +19,8 @@ SPRING_D = 12.0
 MOVE_SPEED = 320.0
 GROUND_ACCEL = 14.0
 AIR_ACCEL = 5.0
+
+SAVE_FILE = Path(__file__).with_name("save.json")
 
 SLIME_COLOR = (64, 168, 96)
 OUTLINE_COLOR = (14, 44, 34)
@@ -74,6 +78,19 @@ def make_hills(color, base_y, amp, freq, phase):
     pts.append((W + 120, H))
     pygame.draw.polygon(surf, color, pts)
     return surf
+
+def load_best():
+    try:
+        data = json.loads(SAVE_FILE.read_text())
+        return float(data["best_time"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+def save_best(value):
+    try:
+        SAVE_FILE.write_text(json.dumps({"best_time": value}))
+    except OSError:
+        pass
 
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0):
@@ -304,7 +321,7 @@ def main():
     win_text = font_big.render("Nice!", True, (255, 220, 80))
     run_time = 0.0
     win_t = 0.0
-    best_time = None
+    best_time = load_best()
 
     state = "title"
     title_t = 0.0
@@ -375,6 +392,7 @@ def main():
             shake = 18.0
             if best_time is None or run_time < best_time:
                 best_time = run_time
+                save_best(best_time)
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
