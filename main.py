@@ -253,6 +253,12 @@ def main():
     win_t = 0.0
     best_time = None
 
+    state = "title"
+    title_t = 0.0
+    title_text = font_big.render("SLIME BOUNCER", True, (120, 230, 140))
+    dim = pygame.Surface((W, H), pygame.SRCALPHA)
+    dim.fill((0, 0, 0, 110))
+
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
@@ -260,7 +266,7 @@ def main():
 
         if goal_hit:
             win_t += dt
-        else:
+        elif state == "play":
             run_time += dt
 
         for event in pygame.event.get():
@@ -276,8 +282,15 @@ def main():
                 run_time = 0.0
                 win_t = 0.0
 
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and state == "title":
+                state = "play"
+                blob = Blob(W // 2, 100)
+                run_time = 0.0
+
 
         holding = pygame.key.get_pressed()[pygame.K_SPACE]
+        if state != "play":
+            holding = False
         blob.handle_jump(holding, dt)
         if blob.jumped:
             random.choice(sounds["jump"]).play()
@@ -287,6 +300,8 @@ def main():
             sounds["charge"][0].stop()
         keys = pygame.key.get_pressed()
         direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
+        if state != "play":
+            direction = 0
         blob.handle_move(direction, dt)
         blob.update(dt, PLATFORMS)
         blob.update_squash(dt)
@@ -359,7 +374,7 @@ def main():
 
         screen.blit(scene, (ox, oy))
 
-        timer_img = font_small.render(f"{run_time:.f}s", True, (230, 225, 255))
+        timer_img = font_small.render(f"{run_time:.2f}s", True, (230, 225, 255))
         screen.blit(timer_img, (20, 16))
         if best_time is not None:
             best_img = font_small.render(f"best {best_time:.2f}s", True, (255, 220, 80))
@@ -375,6 +390,19 @@ def main():
             if win_t > 0.8:
                 hint = font_small.render("press R to play again", True, (230, 225, 255))
                 screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 20)))
+
+        if state == "title":
+            title_t += dt
+            screen.blit(dim, (0, 0))
+            hop = abs(math.sin(title_t * 3))
+            squish = max(0.0, 1.0 - hop * 6) * 0.25
+            tw = int(title_text.get_width() * (1 + squish))
+            th = int(title_text.get_height() * (1 - squish))
+            img = pygame.transform.smoothscale(title_text, (tw, th))
+            screen.blit(img, img.get_rect(midbottom=(W // 2, H // 2 - hop * 50)))
+            if int(title_t * 2) % 2 == 0:
+                hint = font_small.render("press ENTER to start", True, (230, 225, 255))
+                screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 40)))
 
         pygame.display.flip()
 
