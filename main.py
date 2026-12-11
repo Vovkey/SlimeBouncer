@@ -245,6 +245,7 @@ def main():
     blob = Blob(W // 2, 100)
     goal_hit = False
     time_s = 0.0
+    hitstop = 0.0
 
     font_big = pygame.font.Font(None, 96)
     font_small = pygame.font.Font(None, 32)
@@ -263,6 +264,10 @@ def main():
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
         time_s += dt
+
+        if hitstop > 0:
+            hitstop -= dt
+            dt = 0
 
         if goal_hit:
             win_t += dt
@@ -326,6 +331,8 @@ def main():
             snd.set_volume(0.3 + 0.7 * power)
             snd.play()
             shake = max(shake, 14.0 * power)
+            if power > 0.5:
+                hitstop = 0.03 + 0.05 * power
         speed = math.hypot(blob.vx, blob.vy)
         trail_timer -= dt
         if speed > 120 and trail_timer <= 0:
