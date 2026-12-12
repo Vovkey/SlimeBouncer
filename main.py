@@ -27,15 +27,31 @@ OUTLINE_COLOR = (14, 44, 34)
 
 SAMPLE_RATE = 44100
 
-PLATFORMS = [
-    pygame.Rect(0, FLOOR_Y, W, H - FLOOR_Y),
-    pygame.Rect(140, 370, 180, 16),
-    pygame.Rect(420, 290, 180, 16),
-    pygame.Rect(700, 210, 180, 16),
+LEVELS = [
+    {
+        "start": (80, 100),
+        "goal": (790, 210),
+        "platforms": [(140, 370, 180, 16), (420, 290, 180, 16), (700, 210, 180, 16)],
+    },
+    {
+        "start": (100, 100),
+        "goal": (500, 150),
+        "platforms": [(700, 390, 160, 16), (460, 310, 140, 16), (200, 230, 140, 16), (440, 150, 120, 16)],
+    },
+    {
+        "start": (30, 100),
+        "goal": (780, 140),
+        "platforms": [(60, 360, 120, 16), (280, 290, 100, 16), (500, 210, 100, 16), (730, 140, 100, 16)],
+    },
 ]
 
-GOAL = pygame.Rect(0, 0, 36, 36)
-GOAL.midbottom = (790, 210)
+def build_level(index):
+    level = LEVELS[index]
+    platforms = [pygame.Rect(0, FLOOR_Y, W, H - FLOOR_Y)]
+    platforms += [pygame.Rect(*p) for p in level["platforms"]]
+    goal = pygame.Rect(0, 0, 36, 36)
+    goal.midbottom = level["goal"]
+    return platforms, goal, level["start"]
 
 def make_sound(f0, f1, duration, volume=0.4, noise=0.0, decay=5.0):
     n = int(SAMPLE_RATE * duration)
@@ -350,7 +366,9 @@ def main():
     shake = 0.0
     trail_timer = 0.0
     particles = []
-    blob = Blob(W // 2, 100)
+    level_index = 0
+    platforms, goal, start = build_level(level_index)
+    blob = Blob(*start)
     goal_hit = False
     time_s = 0.0
     hitstop = 0.0
@@ -392,15 +410,26 @@ def main():
                 running = False
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+                if goal_hit and level_index ==len(LEVELS) - 1:
+                    level_index = 0
+                    run_time = 0.0
+                platforms, goal, start = build_level(level_index)
+                blob = Blob(*start)
                 goal_hit = False
-                blob = Blob(W // 2, 100)
-                run_time = 0.0
+                win_t = 0.0
+                stains.clear()
+
+            if (event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and goal_hit and win_t > 0.8 and level_index < len(LEVELS) - 1):
+                level_index += 1
+                platforms, goal, start = build_level(level_index)
+                blob = Blob(*start)
+                goal_hit = False
                 win_t = 0.0
                 stains.clear()
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and state == "title":
                 state = "play"
-                blob = Blob(W // 2, 100)
+                blob = Blob(*start)
                 run_time = 0.0
 
 
@@ -421,20 +450,20 @@ def main():
         if state != "play":
             direction = 0
         blob.handle_move(direction, dt)
-        blob.update(dt, PLATFORMS)
+        blob.update(dt, platforms)
         blob.update_squash(dt)
         blob.update_lean(dt)
         blob.update_blink(dt)
         blob_rect = pygame.Rect(0, 0, 40, 50)
         blob_rect.midbottom = (blob.x, blob.y)
-        if not goal_hit and blob_rect.colliderect(GOAL):
+        if not goal_hit and blob_rect.colliderect(goal):
             goal_hit = True
-            spawn_confetti(particles, GOAL.centerx, GOAL.centery)
+            spawn_confetti(particles, goal.centerx, goal.centery)
             sounds["goal"][0].play()
             shake = 18.0
-            if best_time is None or run_time < best_time:
-                best_time = run_time
-                save_best(best_time)
+            if level_index == len(LEVELS) - 1 and (best_time is None or run_time < best_time):
+                    best_time = run_time
+                    save_best(best_time)
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
@@ -442,7 +471,7 @@ def main():
             blob.vsy = 0.0
             blob.vsx = 0.0
             spawn_splat(particles, blob.x, blob.y, power)
-            for plat in PLATFORMS:
+            for plat in platforms:
                 if abs(plat.top - blob.y) < 1 and plat.left - 14 < blob.x < plat.right + 14:
                     stains.append(Stain(blob.x, blob.y, power, plat))
                     stains = stains[-30:]
@@ -486,7 +515,7 @@ def main():
 
         scene.blit(far_hills, (-60 - shift * 0.04, 0))
         scene.blit(near_hills, (-60 - shift * 0.1, 0))
-        for p in PLATFORMS:
+        for p in platforms:
             pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
         for s in stains:
             s.draw(scene)
@@ -495,8 +524,8 @@ def main():
 
         if not goal_hit:
             pulse = 1.0 + 0.12 * math.sin(time_s * 6)
-            cx = GOAL.centerx
-            cy = GOAL.centery + 4 * math.sin(time_s * 3)
+            cx = goal.centerx
+            cy = goal.centery + 4 * math.sin(time_s * 3)
             r = 16 * pulse
             diamond = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
             pygame.draw.polygon(scene, (255, 220, 80), diamond)
@@ -520,6 +549,8 @@ def main():
         if best_time is not None:
             best_img = font_small.render(f"best {best_time:.2f}s", True, (255, 220, 80))
             screen.blit(best_img, (20, 44))
+            lvl_img = font_small.render(f"level {level_index + 1}/{len(LEVELS)}", True, (230, 225, 255))
+            screen.blit(lvl_img, (W - lvl_img.get_width() - 20, 16))
 
         if goal_hit:
             t = min(win_t / 0.8, 1.0)
@@ -529,7 +560,11 @@ def main():
             img = pygame.transform.smoothscale(win_text, (tw, th))
             screen.blit(img, img.get_rect(center=(W // 2, H // 2 - 40)))
             if win_t > 0.8:
-                hint = font_small.render("press R to play again", True, (230, 225, 255))
+                if level_index < len(LEVELS) - 1:
+                    msg = "press ENTER for the next level"
+                else:
+                    msg = "all clear! press R to play again"
+                hint = font_small.render(msg, True, (230, 225, 255))
                 screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 20)))
 
         if state == "title":
