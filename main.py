@@ -76,6 +76,46 @@ def build_sounds():
         "charge": [make_sound(200, 700, MAX_CHARGE, 0.2, decay=0)],
     }
 
+def midi_to_freq(m):
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+def note_wave(freq, duration, volume, decay, harmonics=(1.0,)):
+    n = int(SAMPLE_RATE * duration)
+    t = np.arange(n) / SAMPLE_RATE
+    wave = np.zeros(n)
+    for k, amp in enumerate(harmonics, start=1):
+        wave += amp * np.sin(2 * np.pi * freq * k * t)
+    attack = np.minimum(t / 0.005, 1.0)
+    release = np.minimum((duration - t) / 0.01, 1.0)
+    return wave * attack * release * np.exp(-decay * t) * volume
+
+def make_music():
+    bpm = 100
+    beat = 60.0 / bpm
+    chords = [(57, 60, 64), (53, 57, 60), (48, 52, 55), (55, 59, 63)]
+    total = int(SAMPLE_RATE * beat * 4 * len(chords))
+    track = np.zeros(total)
+
+    def place(wave, start_s):
+        i = int(start_s * SAMPLE_RATE)
+        end = min(i + len(wave), total)
+        track[i:end] += wave[: end - i]
+
+    for bar, chord in enumerate(chords):
+        bar_start = bar * beat * 4
+        bass = midi_to_freq(chord[0] - 12)
+        for b in (0, 2):
+            place(note_wave(bass, beat * 2, 0.5, 1.5, (1.0, 0.35)), bar_start + b * beat)
+        for i, idx in enumerate((0, 1, 2, 1, 0, 1, 2, 1)):
+            f = midi_to_freq(chord[idx] + 12)
+            place(note_wave(f, beat / 2, 0.2, 8.0, (1.0, 0.2)), bar_start + i * beat / 2)
+
+    track /= np.max(np.abs(track))
+    data = (track * 0.6 * 32767).astype(np.int16)
+    return pygame.mixer.Sound(buffer=data.tobytes())
+
+
+
 def make_background():
     bg = pygame.Surface((W, H))
     top, bottom = (24, 20, 40), (60, 40, 90)
@@ -351,6 +391,10 @@ def main():
     pygame.display.set_caption("Slime Bouncer")
     clock = pygame.time.Clock()
     sounds = build_sounds()
+    music = make_music()
+    music.set_volume(0.35)
+    music.play(loops=-1)
+    music_on = True
     stains = []
 
     bg = make_background()
@@ -418,6 +462,10 @@ def main():
                 goal_hit = False
                 win_t = 0.0
                 stains.clear()
+
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                music_on = not music_on
+                music.set_volume(0.35 if music_on else 0.0)
 
             if (event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and goal_hit and win_t > 0.8 and level_index < len(LEVELS) - 1):
                 level_index += 1
