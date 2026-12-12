@@ -166,6 +166,30 @@ def spawn_dust(particles, x, y, power):
             gravity=120.0,
         ))
 
+class Stain:
+    def __init__(self, x, y, power, platform):
+        self.x = x
+        self.y = y
+        self.w = 18 + 22 * power
+        self.platform = platform
+        self.life = 4.0
+        self.max_life = 4.0
+        self.shade = random.randint(-10, 10)
+
+    def update(self, dt):
+        self.life -= dt
+
+    def draw(self, surf):
+       t = max(self.life / self.max_life, 0.0)
+       r = max(int(self.w * (0.7 + 0.3 * t) / 2), 2)
+       alpha = int(110 * min(t / 0.5, 1.0))
+       stain = pygame.Surface((r * 2, 0.5 * r), pygame.SRCALPHA)
+       color = (SLIME_COLOR[0] + self.shade, SLIME_COLOR[1], SLIME_COLOR[2] + self.shade, alpha)
+       pygame.draw.circle(stain, color, (r, 0), r, draw_bottom_left=True, draw_bottom_right=True)
+       surf.set_clip(self.platform)
+       surf.blit(stain, stain.get_rect(midtop=(self.x, self.y)))
+       surf.set_clip(None)
+
 class Blob:
     def __init__(self, x, y):
         self.x = x
@@ -311,6 +335,7 @@ def main():
     pygame.display.set_caption("Slime Bouncer")
     clock = pygame.time.Clock()
     sounds = build_sounds()
+    stains = []
 
     bg = make_background()
     far_hills = make_hills((48, 36, 84), 360, 30, 0.006, 0.0)
@@ -371,6 +396,7 @@ def main():
                 blob = Blob(W // 2, 100)
                 run_time = 0.0
                 win_t = 0.0
+                stains.clear()
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and state == "title":
                 state = "play"
@@ -416,6 +442,11 @@ def main():
             blob.vsy = 0.0
             blob.vsx = 0.0
             spawn_splat(particles, blob.x, blob.y, power)
+            for plat in PLATFORMS:
+                if abs(plat.top - blob.y) < 1 and plat.left - 14 < blob.x < plat.right + 14:
+                    stains.append(Stain(blob.x, blob.y, power, plat))
+                    stains = stains[-30:]
+                    break
             snd = random.choice(sounds["land"])
             snd.set_volume(0.3 + 0.7 * power)
             snd.play()
@@ -438,6 +469,9 @@ def main():
 
         for p in particles:
             p.update(dt)
+        for s in stains:
+            s.update(dt)
+        stains  = [s for s in stains if s.life > 0]
         shake = max(shake - 50.0 * dt, 0.0)
         particles = [p for p in particles if p.life > 0]
         zoom_target = 1.0 + 0.04 * (blob.charge / MAX_CHARGE)
@@ -454,6 +488,8 @@ def main():
         scene.blit(near_hills, (-60 - shift * 0.1, 0))
         for p in PLATFORMS:
             pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
+        for s in stains:
+            s.draw(scene)
         for p in particles:
             p.draw(scene)
 
