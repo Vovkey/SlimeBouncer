@@ -424,6 +424,12 @@ def main():
     win_t = 0.0
     best_time = load_best()
 
+    trans = None
+    trans_t = 0.0
+    pending = None
+    overlay = pygame.Surface((W, H), pygame.SRCALPHA)
+    TRANS_TIME = 0.35
+
     state = "title"
     title_t = 0.0
     title_text = font_big.render("SLIME BOUNCER", True, (120, 230, 140))
@@ -436,6 +442,7 @@ def main():
     while running:
         dt = min(clock.tick(60) / 1000.0, 1 / 30)
         time_s += dt
+        real_dt = dt
 
         if hitstop > 0:
             hitstop -= dt
@@ -443,7 +450,7 @@ def main():
 
         if goal_hit:
             win_t += dt
-        elif state == "play":
+        elif state == "play" and trans is None:
             run_time += dt
 
         for event in pygame.event.get():
@@ -453,36 +460,51 @@ def main():
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 running = False
 
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                if goal_hit and level_index ==len(LEVELS) - 1:
-                    level_index = 0
-                    run_time = 0.0
-                platforms, goal, start = build_level(level_index)
-                blob = Blob(*start)
-                goal_hit = False
-                win_t = 0.0
-                stains.clear()
-
             if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
                 music_on = not music_on
                 music.set_volume(0.35 if music_on else 0.0)
 
-            if (event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and goal_hit and win_t > 0.8 and level_index < len(LEVELS) - 1):
-                level_index += 1
+            if event.type == pygame.KEYDOWN and trans is None:
+                if event.key == pygame.K_r:
+                    pending = "restart"
+                elif event.key == pygame.K_RETURN and state == "title":
+                    pending = "start"
+                elif (event.key == pygame.K_RETURN and goal_hit and win_t > 0.8 and level_index < len(LEVELS) - 1):
+                    pending = "next"
+                if pending:
+                    trans = "out"
+                    trans_t = 0.0
+
+
+
+        holding = pygame.key.get_pressed()[pygame.K_SPACE]
+
+        if trans is not None:
+            trans_t += real_dt / TRANS_TIME
+            if trans == "out" and trans_t >= 1.0:
+                if pending == "next":
+                    level_index += 1
+                elif pending == "start":
+                    state = "play"
+                    level_index = 0
+                    run_time = 0.0
+                elif pending == "restart" and (goal_hit and level_index == len(LEVELS) - 1):
+                        level_index = 0
+                        run_time = 0.0
                 platforms, goal, start = build_level(level_index)
                 blob = Blob(*start)
                 goal_hit = False
                 win_t = 0.0
                 stains.clear()
+                particles.clear()
+                pending = None
+                trans = "in"
+                trans_t = 0.0
+            elif trans == "in" and trans_t >= 1.0:
+                trans = None
 
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN and state == "title":
-                state = "play"
-                blob = Blob(*start)
-                run_time = 0.0
 
-
-        holding = pygame.key.get_pressed()[pygame.K_SPACE]
-        if state != "play":
+        if state != "play" or trans is not None:
             holding = False
         blob.handle_jump(holding, dt)
         if blob.jumped:
@@ -495,7 +517,7 @@ def main():
             sounds["charge"][0].stop()
         keys = pygame.key.get_pressed()
         direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
-        if state != "play":
+        if state != "play" or trans is not None:
             direction = 0
         blob.handle_move(direction, dt)
         blob.update(dt, platforms)
@@ -627,6 +649,15 @@ def main():
             if int(title_t * 2) % 2 == 0:
                 hint = font_small.render("press ENTER to start", True, (230, 225, 255))
                 screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 40)))
+
+        if trans is not None:
+            k = min(trans_t, 1.0)
+            k = k * k * (3 - 2 * k)
+            max_r = math.hypot(W, H)
+            r = max_r * (1 - k) if trans == "out" else max_r * k
+            overlay.fill((10, 8, 20, 255))
+            pygame.draw.circle(overlay, (0, 0, 0, 0), (int(blob.x), int(blob.y - 30)), int(r))
+            screen.blit(overlay, (0, 0))
 
         pygame.display.flip()
 
