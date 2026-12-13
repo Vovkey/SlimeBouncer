@@ -1,6 +1,6 @@
 # SlimeBouncer
 
-A small platformer made for Hack Club Terra, which's theme this week was **JUICY**, which meant to make something very polished. So it's not much of a game, but very polished and detail heavy.
+A small platformer made for Hack Club Terra, which's theme this week was **JUICY**, which meant to make something very polished. So it's not much of a game, but very polished and detail heavy. I really enjoyed this week because it feels like more of an achievement when you finish something detailed and beautiful even if it doesn't have much variety and gameplay.
 
 ## Controls
 
