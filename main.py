@@ -26,6 +26,9 @@ SAVE_FILE = Path(__file__).with_name("save.json")
 SLIME_COLOR = (64, 168, 96)
 OUTLINE_COLOR = (14, 44, 34)
 
+GEM_COLOR = (90, 210, 240)
+GEM_OUTLINE = (20, 60, 90)
+
 SAMPLE_RATE = 44100
 
 LEVELS = [
@@ -33,16 +36,19 @@ LEVELS = [
         "start": (80, 100),
         "goal": (790, 210),
         "platforms": [(140, 370, 180, 16), (420, 290, 180, 16), (700, 210, 180, 16)],
+        "gems": [(230, 330), (330, 290), (510, 250), (740, 170)],
     },
     {
         "start": (100, 100),
         "goal": (500, 150),
         "platforms": [(700, 390, 160, 16), (460, 310, 140, 16), (200, 230, 140, 16), (440, 150, 120, 16)],
+        "gems": [(780, 350), (530, 270), (270, 190), (880, 420)],
     },
     {
         "start": (30, 100),
         "goal": (780, 140),
         "platforms": [(60, 360, 120, 16), (280, 290, 100, 16), (500, 210, 100, 16), (730, 140, 100, 16)],
+        "gems": [(120, 320), (330, 250), (550, 170), (660, 100)],
     },
 ]
 
@@ -52,7 +58,8 @@ def build_level(index):
     platforms += [pygame.Rect(*p) for p in level["platforms"]]
     goal = pygame.Rect(0, 0, 36, 36)
     goal.midbottom = level["goal"]
-    return platforms, goal, level["start"]
+    gems = [Gem(*g) for g in level["gems"]]
+    return platforms, goal, level["start"], gems
 
 def make_sound(f0, f1, duration, volume=0.4, noise=0.0, decay=5.0):
     n = int(SAMPLE_RATE * duration)
@@ -75,6 +82,7 @@ def build_sounds():
         "land": [make_sound(180 * r, 50, 0.22, 0.6, noise=0.25) for r in (0.9, 1.0, 1.1)],
         "goal": [make_sound(520, 1040, 0.5, 0.4)],
         "charge": [make_sound(200, 700, MAX_CHARGE, 0.2, decay=0)],
+        "gem": [make_sound(660 * 2 ** (s / 12), 990 * 2 ** (s / 12), 0.22, 0.3) for s in (0, 2, 4, 7, 9, 12, 14, 16)],
     }
 
 def midi_to_freq(m):
@@ -223,6 +231,19 @@ def spawn_dust(particles, x, y, power):
             gravity=120.0,
         ))
 
+def spawn_sparkle(particles, x, y):
+    for _ in range(14):
+        angle = random.uniform(0, 2 * math.pi)
+        speed = random.uniform(80, 260)
+        particles.append(Particle(
+            x, y,
+            math.cos(angle) * speed, math.sin(angle) * speed,
+            random.uniform(0.3, 0.6), random.uniform(3, 6),
+            random.choice(((170, 235, 255), (255, 255, 255), GEM_COLOR)),
+            gravity=100.0,
+            shape="square",
+        ))
+
 class Stain:
     def __init__(self, x, y, power, platform):
         self.x = x
@@ -246,6 +267,21 @@ class Stain:
        surf.set_clip(self.platform)
        surf.blit(stain, stain.get_rect(midtop=(self.x, self.y)))
        surf.set_clip(None)
+
+class Gem:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y + 10
+        self.phase = random.uniform(0, 6.28)
+
+    def draw(self, surf, t):
+        bob = 4 * math.sin(t * 3 + self.phase)
+        r = 11 * (1.0 + 0.1 * math.sin(t * 5 + self.phase))
+        cx, cy = self.x, self.y + bob
+        pts = [(cx, cy -r), (cx + r * 0.8, cy), (cx, cy + r), (cx - r * 0.8, cy)]
+        pygame.draw.polygon(surf, GEM_COLOR, pts)
+        pygame.draw.polygon(surf, GEM_OUTLINE, pts, 2)
+        pygame.draw.line(surf, (235, 250, 255), (cx - r * 0.3, cy - r * 0.15), (cx, cy -r * 0.55), 2)
 
 class Blob:
     def __init__(self, x, y):
@@ -398,6 +434,11 @@ async def main():
     music_on = True
     stains = []
 
+    gems_got = 0
+    combo = 0
+    combo_timer = 0.0
+    gem_pop = 0.0
+
     bg = make_background()
     far_hills = make_hills((48, 36, 84), 360, 30, 0.006, 0.0)
     near_hills = make_hills((36, 28, 66), 420, 24, 0.009, 2.0)
@@ -412,7 +453,7 @@ async def main():
     trail_timer = 0.0
     particles = []
     level_index = 0
-    platforms, goal, start = build_level(level_index)
+    platforms, goal, start, gems = build_level(level_index)
     blob = Blob(*start)
     goal_hit = False
     time_s = 0.0
@@ -492,12 +533,14 @@ async def main():
                 elif pending == "restart" and (goal_hit and level_index == len(LEVELS) - 1):
                         level_index = 0
                         run_time = 0.0
-                platforms, goal, start = build_level(level_index)
+                platforms, goal, start, gems = build_level(level_index)
                 blob = Blob(*start)
                 goal_hit = False
                 win_t = 0.0
                 stains.clear()
                 particles.clear()
+                gems_got = 0
+                combo = 0
                 pending = None
                 trans = "in"
                 trans_t = 0.0
@@ -527,6 +570,18 @@ async def main():
         blob.update_blink(dt)
         blob_rect = pygame.Rect(0, 0, 40, 50)
         blob_rect.midbottom = (blob.x, blob.y)
+        combo_timer -= dt
+        if combo_timer <= 0:
+            combo = 0
+        for g in gems[:]:
+            if not goal_hit and math.hypot(blob.x - g.x, (blob.y - 25) - g.y) < 34:
+                gems.remove(g)
+                gems_got += 1
+                combo += 1
+                combo_timer = 1.5
+                sounds["gem"][min(combo - 1, len(sounds["gem"]) - 1)].play()
+                spawn_sparkle(particles, g.x, g.y)
+                gem_pop = 1.0
         if not goal_hit and blob_rect.colliderect(goal):
             goal_hit = True
             spawn_confetti(particles, goal.centerx, goal.centery)
@@ -573,6 +628,7 @@ async def main():
             s.update(dt)
         stains  = [s for s in stains if s.life > 0]
         shake = max(shake - 50.0 * dt, 0.0)
+        gem_pop = max(gem_pop - dt * 4.0, 0.0)
         particles = [p for p in particles if p.life > 0]
         zoom_target = 1.0 + 0.04 * (blob.charge / MAX_CHARGE)
         cam_zoom += (zoom_target - cam_zoom) * min(8.0 * dt, 1.0)
@@ -590,6 +646,8 @@ async def main():
             pygame.draw.rect(scene, (60, 50, 90), p, border_radius=4)
         for s in stains:
             s.draw(scene)
+        for g in gems:
+            g.draw(scene, time_s)
         for p in particles:
             p.draw(scene)
 
@@ -622,6 +680,13 @@ async def main():
             screen.blit(best_img, (20, 44))
             lvl_img = font_small.render(f"level {level_index + 1}/{len(LEVELS)}", True, (230, 225, 255))
             screen.blit(lvl_img, (W - lvl_img.get_width() - 20, 16))
+
+        gem_total = len(LEVELS[level_index]["gems"])
+        gem_img = font_small.render(f"gems {gems_got}/{gem_total}", True, GEM_COLOR)
+        if gem_pop > 0:
+            k = 1.0 + 0.5 * gem_pop
+            gem_img = pygame.transform.smoothscale(gem_img, (int(gem_img.get_width() * k), int(gem_img.get_height() * k)))
+        screen.blit(gem_img, gem_img.get_rect(topright=(W - 20, 44)))
 
         if goal_hit:
             t = min(win_t / 0.8, 1.0)
