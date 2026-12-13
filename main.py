@@ -86,6 +86,7 @@ def build_sounds():
         "goal": [make_sound(520, 1040, 0.5, 0.4)],
         "charge": [make_sound(200, 700, MAX_CHARGE, 0.2, decay=0)],
         "gem": [make_sound(660 * 2 ** (s / 12), 990 * 2 ** (s / 12), 0.22, 0.3) for s in (0, 2, 4, 7, 9, 12, 14, 16)],
+        "star": [make_sound(523 * 2 ** (s / 12), 784 * 2 ** (s / 12), 0.4, 0.35) for s in (0, 4, 7)],
     }
 
 def midi_to_freq(m):
@@ -167,6 +168,17 @@ def star_points(cx, cy, r):
         rad = r if i % 2 == 0 else r * 0.45
         pts.append((cx + math.cos(a) * rad, cy + math.sin(a) * rad))
     return pts
+
+def draw_speaker(surf, x, y, on):
+    colo = (230, 225, 255) if on else (140, 130, 170)
+    body = [(x, y - 4), (x + 6, y - 4), (x + 13, y - 11), (x + 13, y + 11), (x + 6, y + 4), (x, y +4)]
+    pygame.draw.polygon(surf, colo, body)
+    if on:
+        pygame.draw.arc(surf, colo, (x + 2, y - 8, 16, 16), -0.9, 0.9, 2)
+        pygame.draw.arc(surf, colo, (x - 4, y - 14, 28, 28), -0.9, 0.9, 2)
+    else:
+        pygame.draw.line(surf, (255, 110, 120), (x + 18, y - 6), (x + 28, y +6), 3)
+        pygame.draw.line(surf, (255, 110, 120), (x + 28, y - 6), (x + 18, y +6), 3)
 
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0, shape="circle"):
@@ -452,6 +464,7 @@ async def main():
 
     level_time = 0.0
     stars_earned = 0
+    stars_shown = 0
 
     bg = make_background()
     far_hills = make_hills((48, 36, 84), 360, 30, 0.006, 0.0)
@@ -556,6 +569,7 @@ async def main():
                 particles.clear()
                 gems_got = 0
                 level_time = 0.0
+                stars_shown = 0
                 combo = 0
                 pending = None
                 trans = "in"
@@ -608,6 +622,13 @@ async def main():
                     save_best(best_time)
             gold, silver = LEVELS[level_index]["par"]
             stars_earned = 3 if level_time <= gold else 2 if level_time <= silver else 1
+            stars_shown = 0
+        if goal_hit:
+            for i in range(stars_earned):
+                if stars_shown == i and win_t > 0.5 + i * 0.3:
+                    sounds["star"][i].play()
+                    spawn_sparkle(particles, W // 2 + (i - 1) * 70, H // 2 + 85)
+                    stars_shown += 1
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
@@ -705,6 +726,7 @@ async def main():
             k = 1.0 + 0.5 * gem_pop
             gem_img = pygame.transform.smoothscale(gem_img, (int(gem_img.get_width() * k), int(gem_img.get_height() * k)))
         screen.blit(gem_img, gem_img.get_rect(topright=(W - 20, 44)))
+        draw_speaker(screen, 20, H - 28, music_on)
 
         if goal_hit:
             t = min(win_t / 0.8, 1.0)
@@ -723,10 +745,23 @@ async def main():
 
             if win_t > 0.4:
                 for i in range(3):
-                    pts = star_points(W // 2 + (i - 1) * 70, H // 2 + 85, 28)
-                    fill = (255, 220, 80) if i < stars_earned else (50, 45, 80)
-                    pygame.draw.polygon(screen, fill, pts)
+                    cx = W // 2 + (i - 1) * 70
+                    cy = H // 2 + 85
+                    pts = star_points(cx, cy, 28)
+                    pygame.draw.polygon(screen, (50, 45, 80), pts)
                     pygame.draw.polygon(screen, (30, 24, 50), pts, 3)
+                    pop_t = win_t - (0.5 + i * 0.35)
+                    if i < stars_earned and pop_t > 0:
+                        s = max(1 - math.exp(-8 * pop_t) * math.cos(14 * pop_t), 0.01)
+                        pts = star_points(cx, cy, 28 * s)
+                        pygame.draw.polygon(screen, (255, 220, 80), pts)
+                        pygame.draw.polygon(screen, (30, 24, 50), pts, 3)
+                        pop_t = win_t - (0.5 + i * 0.35)
+                        if i < stars_earned and pop_t > 0:
+                            s = max(1 - math.exp(-8 * pop_t) * math.cos(14 * pop_t), 0.01)
+                            pts = star_points(cx, cy, 28 * s)
+                            pygame.draw.polygon(screen, (255, 220, 80), pts)
+                            pygame.draw.polygon(screen, (30, 24, 50), pts, 3)
                 gold, silver = LEVELS[level_index]["par"]
                 info = font_small.render(f"{level_time:.2f}s | Silver: {silver:.0f}s | Gold: {gold:.0f}s ", True, (230, 225, 255))
                 screen.blit(info, info.get_rect(center=(W // 2, H // 2 + 140)))
