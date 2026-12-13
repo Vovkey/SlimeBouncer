@@ -15,6 +15,6 @@ A small platformer made for Hack Club Terra, which's theme this week was **JUICY
 
 ## Quickstart
 
-Download the Executable from the latest [Release](../../releases/latest). Run with ```./SlimeBouncer``` **Linux only**.
+Download the Executable from the latest [Release](../../releases/latest). Run with ```./SlimeBouncer```. **Linux only**.
 
 The game puts a save file (save.json) next to itself to save your best score.
