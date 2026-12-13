@@ -37,18 +37,21 @@ LEVELS = [
         "goal": (790, 210),
         "platforms": [(140, 370, 180, 16), (420, 290, 180, 16), (700, 210, 180, 16)],
         "gems": [(230, 330), (330, 290), (510, 250), (740, 170)],
+        "par": (5.0, 7.0),
     },
     {
         "start": (100, 100),
         "goal": (500, 150),
         "platforms": [(700, 390, 160, 16), (460, 310, 140, 16), (200, 230, 140, 16), (440, 150, 120, 16)],
         "gems": [(780, 350), (530, 270), (270, 190), (880, 420)],
+        "par": (5.0, 7.0),
     },
     {
         "start": (30, 100),
         "goal": (780, 140),
         "platforms": [(60, 360, 120, 16), (280, 290, 100, 16), (500, 210, 100, 16), (730, 140, 100, 16)],
         "gems": [(120, 320), (330, 250), (550, 170), (660, 100)],
+        "par": (6.0, 8.0),
     },
 ]
 
@@ -156,6 +159,14 @@ def save_best(value):
         SAVE_FILE.write_text(json.dumps({"best_time": value}))
     except OSError:
         pass
+
+def star_points(cx, cy, r):
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        rad = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + math.cos(a) * rad, cy + math.sin(a) * rad))
+    return pts
 
 class Particle:
     def __init__(self, x, y, vx, vy, life, size, color, gravity=900.0, shape="circle"):
@@ -439,6 +450,9 @@ async def main():
     combo_timer = 0.0
     gem_pop = 0.0
 
+    level_time = 0.0
+    stars_earned = 0
+
     bg = make_background()
     far_hills = make_hills((48, 36, 84), 360, 30, 0.006, 0.0)
     near_hills = make_hills((36, 28, 66), 420, 24, 0.009, 2.0)
@@ -494,6 +508,7 @@ async def main():
             win_t += dt
         elif state == "play" and trans is None:
             run_time += dt
+            level_time += dt
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -540,6 +555,7 @@ async def main():
                 stains.clear()
                 particles.clear()
                 gems_got = 0
+                level_time = 0.0
                 combo = 0
                 pending = None
                 trans = "in"
@@ -590,6 +606,8 @@ async def main():
             if level_index == len(LEVELS) - 1 and (best_time is None or run_time < best_time):
                     best_time = run_time
                     save_best(best_time)
+            gold, silver = LEVELS[level_index]["par"]
+            stars_earned = 3 if level_time <= gold else 2 if level_time <= silver else 1
         if blob.landed_speed > 0:
             power = min(blob.landed_speed / 1500.0, 1.0)
             blob.sy = 1.0 - 0.4 * power
@@ -702,6 +720,17 @@ async def main():
                     msg = "all clear! press R to play again"
                 hint = font_small.render(msg, True, (230, 225, 255))
                 screen.blit(hint, hint.get_rect(center=(W // 2, H // 2 + 20)))
+
+            if win_t > 0.4:
+                for i in range(3):
+                    pts = star_points(W // 2 + (i - 1) * 70, H // 2 + 85, 28)
+                    fill = (255, 220, 80) if i < stars_earned else (50, 45, 80)
+                    pygame.draw.polygon(screen, fill, pts)
+                    pygame.draw.polygon(screen, (30, 24, 50), pts, 3)
+                gold, silver = LEVELS[level_index]["par"]
+                info = font_small.render(f"{level_time:.2f}s | Silver: {silver:.0f}s | Gold: {gold:.0f}s ", True, (230, 225, 255))
+                screen.blit(info, info.get_rect(center=(W // 2, H // 2 + 140)))
+
 
         if state == "title":
             title_t += dt
