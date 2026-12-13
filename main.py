@@ -2,6 +2,7 @@ import asyncio
 import json
 import math
 import random
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,11 @@ MOVE_SPEED = 320.0
 GROUND_ACCEL = 14.0
 AIR_ACCEL = 5.0
 
-SAVE_FILE = Path(__file__).with_name("save.json")
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).parent
+else:
+    BASE_DIR = Path(__file__).parent
+SAVE_FILE = BASE_DIR / "save.json"
 
 SLIME_COLOR = (64, 168, 96)
 OUTLINE_COLOR = (14, 44, 34)
